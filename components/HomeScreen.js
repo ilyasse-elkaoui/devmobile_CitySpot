@@ -11,11 +11,11 @@ import {
 } from '../db';
 
 const VILLES = {
-  Toutes:     null,
+  Toutes: null,
   Casablanca: { lat: 33.57, lon: -7.59 },
-  Rabat:      { lat: 34.02, lon: -6.84 },
-  Marrakech:  { lat: 31.63, lon: -8.00 },
-  Tanger:     { lat: 35.76, lon: -5.83 },
+  Rabat: { lat: 34.02, lon: -6.84 },
+  Marrakech: { lat: 31.63, lon: -8.00 },
+  Tanger: { lat: 35.76, lon: -5.83 },
 };
 
 export default function HomeScreen() {
@@ -31,14 +31,22 @@ export default function HomeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingSpot, setEditingSpot] = useState(null);
 
-  useEffect(() => { initDb(); }, []);
+  useEffect(() => {
+    initDb();
+  }, []);
 
   useEffect(() => {
-    if (ville === 'Toutes') { setMeteo(null); setLoadingMeteo(false); return; }
+    if (ville === 'Toutes') {
+      setMeteo(null);
+      setLoadingMeteo(false);
+      return;
+    }
     chargerMeteo();
   }, [ville]);
 
-  useEffect(() => { chargerSpots(); }, [ville, query]);
+  useEffect(() => {
+    chargerSpots();
+  }, [ville, query]);
 
   const chargerMeteo = async () => {
     setLoadingMeteo(true);
@@ -52,7 +60,7 @@ export default function HomeScreen() {
       if (!response.ok) throw new Error('Erreur réseau');
       const data = await response.json();
       setMeteo(data.current);
-    } catch {
+    } catch (e) {
       setErrorMeteo('Météo indisponible');
     } finally {
       setLoadingMeteo(false);
@@ -63,59 +71,111 @@ export default function HomeScreen() {
     setLoadingSpots(true);
     try {
       await initDb();
-      setSpots(await getSpots({ city: ville, query }));
+      const rows = await getSpots({ city: ville, query });
+      setSpots(rows);
     } finally {
       setLoadingSpots(false);
     }
   };
 
-  const handleSave = async (title, description, image, photo) => {
-    if (editingSpot) {
-      await updateSpot({ id: editingSpot.id, title, description, city: editingSpot.city, image, photo });
-    } else {
-      const city = ville === 'Toutes' ? 'Casablanca' : ville;
-      await addSpot({ title, description, city, image, photo });
+  const handleSave = async (title, description, image, photo, city) => {
+    try {
+      if (editingSpot) {
+        await updateSpot({
+          id: editingSpot.id,
+          title,
+          description,
+          city: city || editingSpot.city,
+          image,
+          photo,
+        });
+      } else {
+        await addSpot({
+          title,
+          description,
+          city: city || (ville === 'Toutes' ? 'Casablanca' : ville),
+          image,
+          photo,
+        });
+      }
+      setModalVisible(false);
+      await chargerSpots();
+    } catch (e) {
+      console.log('handleSave error:', e);
     }
-    setModalVisible(false);
+  };
+
+  const handleDelete = async (id) => {
+    await deleteSpot(id);
+    await chargerSpots();
+  };
+
+  const handleFav = async (item) => {
+    await toggleFavorite(item.id, item.favorite);
     await chargerSpots();
   };
 
   return (
     <View style={styles.container}>
-      {/* Header Instagram-like */}
+      {/* HERO HEADER */}
       <View style={styles.header}>
-        <Text style={styles.brand}>🌍 CitySpot</Text>
-        <Pressable style={styles.publishBtn}
-          onPress={() => { setEditingSpot(null); setModalVisible(true); }}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.kicker}>EXPLOREZ LE MAROC</Text>
+          <Text style={styles.brand}>🌍 CitySpot</Text>
+          <Text style={styles.subtitle}>Les meilleurs spots près de vous</Text>
+        </View>
+        <Pressable
+          style={styles.publishBtn}
+          onPress={() => {
+            setEditingSpot(null);
+            setModalVisible(true);
+          }}
+        >
           <Text style={styles.publishTxt}>+ Publier</Text>
         </Pressable>
       </View>
 
-      {/* Filtres villes horizontaux — hauteur FIXE pour éviter le bug web */}
+      {/* City filter chips */}
       <View style={{ height: 46 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsRow}
+        >
           {Object.keys(VILLES).map((v) => (
-            <Pressable key={v} onPress={() => setVille(v)}
-              style={[styles.chip, ville === v && styles.chipActive]}>
-              <Text style={[styles.chipTxt, ville === v && styles.chipTxtActive]}>{v}</Text>
+            <Pressable
+              key={v}
+              onPress={() => setVille(v)}
+              style={[styles.chip, ville === v && styles.chipActive]}
+            >
+              <Text style={[styles.chipTxt, ville === v && styles.chipTxtActive]}>
+                {v}
+              </Text>
             </Pressable>
           ))}
         </ScrollView>
       </View>
 
-      {/* Recherche */}
-      <TextInput
-        style={styles.search}
-        placeholder="Rechercher un lieu, une ville..."
-        value={query}
-        onChangeText={setQuery}
-      />
+      {/* Modern search bar */}
+      <View style={styles.searchBox}>
+        <Text style={styles.searchIcon}>🔍</Text>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Rechercher un lieu, une ville..."
+          placeholderTextColor="#9AA6B8"
+          value={query}
+          onChangeText={setQuery}
+        />
+      </View>
 
-      {/* Météo (seulement si ville choisie) */}
+      {/* Weather */}
       {ville !== 'Toutes' && (
-        <WeatherCard ville={ville} meteo={meteo}
-          loading={loadingMeteo} error={errorMeteo} />
+        <WeatherCard
+          ville={ville}
+          meteo={meteo}
+          loading={loadingMeteo}
+          error={errorMeteo}
+        />
       )}
 
       {/* Feed */}
@@ -134,24 +194,39 @@ export default function HomeScreen() {
                 <Image source={{ uri: item.photo }} style={styles.photo} />
               ) : (
                 <View style={styles.photoPlaceholder}>
-                  <Text style={{ fontSize: 56 }}>{item.image || '📍'}</Text>
+                  <Text style={{ fontSize: 64 }}>{item.image || '📍'}</Text>
                 </View>
               )}
+
               <View style={styles.cardBody}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.cityBadge}>📍 {item.city}</Text>
-                  <Pressable onPress={async () => { await toggleFavorite(item.id, item.favorite); chargerSpots(); }}>
+                  <Pressable onPress={() => handleFav(item)}>
                     <Text style={styles.star}>{item.favorite ? '★' : '☆'}</Text>
                   </Pressable>
                 </View>
-                <Text style={styles.title}>{item.image} {item.title}</Text>
-                {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
+
+                <Text style={styles.title}>
+                  {item.image} {item.title}
+                </Text>
+
+                {!!item.description && (
+                  <Text style={styles.desc}>{item.description}</Text>
+                )}
+
                 <View style={styles.actions}>
-                  <Pressable onPress={() => { setEditingSpot(item); setModalVisible(true); }}>
-                    <Text style={styles.lien}>Modifier</Text>
+                  <Pressable
+                    onPress={() => {
+                      setEditingSpot(item);
+                      setModalVisible(true);
+                    }}
+                  >
+                    <Text style={styles.lien}>✏️ Modifier</Text>
                   </Pressable>
-                  <Pressable onPress={async () => { await deleteSpot(item.id); chargerSpots(); }}>
-                    <Text style={[styles.lien, { color: '#C62828' }]}>Supprimer</Text>
+                  <Pressable onPress={() => handleDelete(item.id)}>
+                    <Text style={[styles.lien, { color: '#C62828' }]}>
+                      🗑️ Supprimer
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -165,55 +240,121 @@ export default function HomeScreen() {
         onClose={() => setModalVisible(false)}
         onSave={handleSave}
         initialSpot={editingSpot}
+        defaultCity={ville === 'Toutes' ? 'Casablanca' : ville}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 16, backgroundColor: '#FAFAFA' },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 10, paddingTop: 4,
-  },
-  brand: { fontSize: 26, fontWeight: 'bold', color: '#1F4E79' },
-  publishBtn: {
-    backgroundColor: '#2E7D32', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20,
-  },
-  publishTxt: { color: 'white', fontWeight: 'bold' },
+  container: { flex: 1, paddingHorizontal: 16, backgroundColor: '#F5F7FA' },
 
-  chipsRow: { gap: 8, alignItems: 'center' },
-  chip: {
-    height: 36, paddingHorizontal: 14, borderRadius: 18,
-    backgroundColor: '#eee', justifyContent: 'center',
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingVertical: 16,
   },
-  chipActive: { backgroundColor: '#1F4E79' },
-  chipTxt: { color: '#333', fontWeight: '600' },
+  kicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    color: '#2E7D32',
+    marginBottom: 4,
+  },
+  brand: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#1F4E79',
+    letterSpacing: -0.5,
+  },
+  subtitle: { fontSize: 13, color: '#7A889E', marginTop: 2 },
+  publishBtn: {
+    backgroundColor: '#1F4E79',
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: 26,
+    shadowColor: '#1F4E79',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  publishTxt: { color: 'white', fontWeight: '800', fontSize: 14 },
+
+  chipsRow: { gap: 8, alignItems: 'center', paddingVertical: 2 },
+  chip: {
+    height: 38,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E4EAF2',
+  },
+  chipActive: { backgroundColor: '#1F4E79', borderColor: '#1F4E79' },
+  chipTxt: { color: '#33415C', fontWeight: '700', fontSize: 13 },
   chipTxtActive: { color: 'white' },
 
-  search: {
-    borderWidth: 1, borderColor: '#ddd', borderRadius: 20,
-    paddingVertical: 10, paddingHorizontal: 16, marginVertical: 10,
-    backgroundColor: 'white', fontSize: 15,
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'white',
+    borderRadius: 26,
+    paddingHorizontal: 16,
+    marginVertical: 12,
+    borderWidth: 1,
+    borderColor: '#E4EAF2',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
   },
+  searchIcon: { fontSize: 18, marginRight: 8 },
+  searchInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: '#1A1A1A' },
 
-  vide: { textAlign: 'center', color: '#666', marginTop: 30, fontSize: 16 },
+  vide: { textAlign: 'center', color: '#7A889E', marginTop: 30 },
 
   card: {
-    backgroundColor: 'white', borderRadius: 16, marginBottom: 16,
-    overflow: 'hidden', borderWidth: 1, borderColor: '#eee',
+    backgroundColor: 'white',
+    borderRadius: 22,
+    marginBottom: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#EDF0F5',
+    shadowColor: '#000',
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
-  photo: { width: '100%', height: 220 },
+  photo: { width: '100%', height: 230 },
   photoPlaceholder: {
-    width: '100%', height: 160, backgroundColor: '#EEF3FA',
-    alignItems: 'center', justifyContent: 'center',
+    width: '100%',
+    height: 180,
+    backgroundColor: '#EEF3FA',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cardBody: { padding: 12 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cityBadge: { color: '#1F4E79', fontWeight: 'bold' },
-  star: { fontSize: 24, color: '#F9A825' },
-  title: { fontSize: 18, fontWeight: 'bold', marginTop: 6, color: '#222' },
-  desc: { color: '#555', marginTop: 4 },
-  actions: { flexDirection: 'row', gap: 20, marginTop: 10 },
-  lien: { color: '#1F4E79', fontWeight: 'bold' },
+  cardBody: { padding: 16 },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cityBadge: {
+    color: '#1F4E79',
+    fontWeight: '800',
+    fontSize: 12,
+    backgroundColor: '#EEF3FA',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  star: { fontSize: 26, color: '#F9A825' },
+  title: { fontSize: 20, fontWeight: '800', marginTop: 10, color: '#1A1A1A' },
+  desc: { color: '#5A6B80', marginTop: 4, lineHeight: 20 },
+  actions: { flexDirection: 'row', gap: 22, marginTop: 14 },
+  lien: { color: '#1F4E79', fontWeight: '800' },
 });
